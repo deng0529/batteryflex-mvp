@@ -1317,3 +1317,7 @@ not representative of a modern VPP. See the report's limitations before feasibil
 The parent Git repository already contained unrelated deletions/untracked projects and
 batteryflex itself was untracked. Preserved that state, created the required feature branch,
 and did not stage or commit anything. Task 03 only; stop for review.
+
+## Building Energy Lab interview preview
+
+The mobile UI now explains residential energy flows and weighted replay costs. Verified all five saved comparisons and checked the first event in a 375 px browser. The original controller logic remains unchanged.

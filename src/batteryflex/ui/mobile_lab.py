@@ -22,7 +22,7 @@ from batteryflex.ui.dispatch import (
 
 
 def methods(go: Callable) -> None:
-    st.button("← Simulation lab", on_click=go, args=("Lab",))
+    st.button("← Optimisation lab", on_click=go, args=("Lab",))
     st.title("How the methods work")
     st.subheader(":orange[RBC] · Rule-based control")
     st.write(
@@ -89,7 +89,104 @@ def methods(go: Callable) -> None:
         ),
         hide_index=True,
     )
-    st.button("Back to simulation lab", on_click=go, args=("Lab",), width="stretch")
+    st.button("Back to optimisation lab", on_click=go, args=("Lab",), width="stretch")
+
+
+def explain(results: dict, s: Scenario) -> None:
+    replay = {m: r["realized"] for m, r in results.items()}
+    leader = min(replay, key=lambda m: replay[m]["objective"])
+    d = replay[leader]
+    tied = [m for m, r in replay.items() if abs(r["objective"] - d["objective"]) < 1e-6]
+    st.subheader("What did the homes achieve?")
+    st.write(
+        "RBC follows rules. MPC revises the battery schedule every 30 minutes. "
+        "MILP plans the whole event once. Both planners choose when and how much "
+        "each battery charges or discharges."
+    )
+    if d["requested_kwh"]:
+        met = [m for m, r in replay.items() if r["shortfall_kwh"] < 1e-6]
+        subject = "All three methods" if len(met) == 3 else " and ".join(met)
+        st.write(
+            f"**{subject or 'No method'} met the full "
+            f"{d['requested_kwh']:.2f} kWh request.** "
+            "Fulfilment measures the share of the request met. "
+            + (
+                "Extra delivery in one half hour cannot make up for a missed interval."
+                if s.target_type == "interval"
+                else "Delivery counts across the entire event."
+            )
+        )
+    st.markdown("**Where the battery energy went (kWh)**")
+    st.table(
+        pd.DataFrame(
+            {
+                "Method": list(replay),
+                **{
+                    label: [f"{r[key]:.2f}" for r in replay.values()]
+                    for label, key in [
+                        ("Output", "discharged_kwh"),
+                        ("Homes", "supplied_kwh"),
+                        ("Grid", "export_kwh"),
+                    ]
+                },
+            }
+        ),
+        hide_index=True,
+    )
+    st.write(
+        "Output is battery discharge. The homes use part of it directly and export "
+        "the rest to the grid. Both reduce net grid demand."
+    )
+    st.markdown("**Why the scores differ**")
+    st.write(
+        "£0.02 means 2 pence of simulated cost. The score combines net electricity cost, "
+        "battery wear and penalties for missed delivery or low final charge. "
+        "Export credits can make the score negative."
+    )
+    other = min(
+        (m for m in replay if m not in tied), key=lambda m: replay[m]["objective"], default=leader
+    )
+    baseline = replay[other]
+    delta = baseline["objective"] - d["objective"]
+    verdict = (
+        " and ".join(tied) + " tied for the lowest score"
+        if len(tied) > 1
+        else leader + " had the lowest score"
+    )
+    st.write(f"**{verdict} at {d['objective'] * 100:.2f}p.**")
+    if delta > 1e-6:
+        names = [
+            "net electricity cost",
+            "missed delivery penalty",
+            "battery wear cost",
+            "final charge penalty",
+        ]
+        diff = np.array(baseline["weighted_terms"]) - np.array(d["weighted_terms"])
+        st.write(
+            f"{leader} scored **{delta * 100:.2f}p lower than {other}**, "
+            f"mainly from a lower {names[int(diff.argmax())]}."
+        )
+    if leader == "RBC" and len(tied) == 1:
+        st.write(
+            "MPC and MILP optimise against a forecast. When actual demand differs, "
+            "fixed rules can perform better in replay."
+        )
+    st.write(
+        f"With {leader}, the five homes drew **{d['import_kwh']:.2f} kWh** from "
+        f"the grid and used **{d['charged_kwh']:.2f} kWh** to charge batteries. "
+        f"The batteries finished with **{d['remaining_kwh']:.2f} kWh** stored."
+    )
+    with st.expander("Score breakdown in pence"):
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    m: [f"{v * 100:.2f}" for v in [*r["weighted_terms"], r["objective"]]]
+                    for m, r in replay.items()
+                },
+                index=["Net power", "Shortfall", "Wear", "Final charge", "Total"],
+            )
+        )
+        st.write("A negative electricity cost means export credits exceeded import charges.")
 
 
 def compare(results: dict, s: Scenario, times: list) -> None:
@@ -107,9 +204,10 @@ def compare(results: dict, s: Scenario, times: list) -> None:
         }
     scores = pd.DataFrame(rows)
     cost = scores.loc["Total objective (£)"].astype(float)
-    best = " · ".join(cost.index[np.isclose(cost, cost.min())])
+    best = " · ".join(cost.index[abs(cost - cost.min()) < 1e-6])
     st.subheader("Historical replay")
-    st.metric("Lowest weighted cost", f"{best}  £{cost.min():.2f}")
+    st.metric("Lowest simulated score", f"{best}  {cost.min() * 100:.2f}p")
+    st.write("Net grid power (kW) · Below zero means the homes export more than they import.")
     plot = (
         pd.DataFrame(lines, index=pd.Index(times, name="GMT"))
         .reset_index()
@@ -133,24 +231,42 @@ def compare(results: dict, s: Scenario, times: list) -> None:
             ),
             tooltip=["GMT", "Method", alt.Tooltip("kW:Q", format=".2f")],
         )
-        .properties(height=210)
+        .properties(height=330)
     )
     for title in ["Fulfilment (%)", "Total objective (£)"]:
-        st.markdown(f"**{title}**")
+        if title.startswith("Fulfilment") and not s.target_kw:
+            continue
+        st.markdown(
+            "**Request fulfilled (%) · higher is better**"
+            if title.startswith("Fulfilment")
+            else "**Total objective (£) · lower is better**"
+        )
         frame = pd.DataFrame(
             {"Method": list(rows), "Value": scores.loc[title].astype(float).values}
         )
         base = alt.Chart(frame).encode(
-            y=alt.Y("Method:N", sort=list(rows), title=None), x=alt.X("Value:Q", title=None)
+            y=alt.Y("Method:N", sort=list(rows), title=None, axis=alt.Axis(labelOverlap=False)),
+            x=alt.X(
+                "Value:Q",
+                title=None,
+                scale=alt.Scale(
+                    domain=[
+                        min(0, float(frame.Value.min())),
+                        max(0, float(frame.Value.max()))
+                        + max(0.001, float(frame.Value.abs().max()) * 0.36),
+                    ]
+                ),
+            ),
         )
         st.altair_chart(
             (
                 base.mark_bar().encode(color=alt.Color("Method:N", scale=colors, legend=None))
-                + base.mark_text(align="right", dx=-4, color="white").encode(
+                + base.mark_text(align="left", dx=4, color="#112943").encode(
                     text=alt.Text("Value:Q", format=".2f")
                 )
-            ).properties(height=100)
+            ).properties(height=156)
         )
+    explain(results, s)
     with st.expander("Detailed results"):
         st.dataframe(
             scores.drop(index=["Source", "NESO event date"]).map(
@@ -175,7 +291,7 @@ def compare(results: dict, s: Scenario, times: list) -> None:
 
 
 def lab(select_event: Callable, go: Callable) -> None:
-    st.title("Simulation lab")
+    st.title("Optimisation lab")
     link = st.empty()
     key, e, samples, _ = select_event_with_link(select_event, link, go)
     repo, _ = runtime_repository()

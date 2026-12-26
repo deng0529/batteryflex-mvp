@@ -21,10 +21,10 @@ def go(page: str) -> None:
 
 
 def home() -> None:
-    st.title("BatteryFlex")
+    st.title("Building Energy Lab")
     st.write(
-        "Can five home batteries reduce peak electricity demand? Compare three ways to control "
-        "them during a grid event."
+        "How can five homes cut peak grid demand? Compare three ways to schedule "
+        "their batteries and minimise cost."
     )
     st.html("""<style>
     .flow{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center;font-size:15px}
@@ -34,7 +34,7 @@ def home() -> None:
     .flow span{grid-column:span 2;color:#087468;line-height:1}
     </style><section class="flow">
     <div>NESO event<br><b>When to act</b></div><div>London homes<br><b>Power demand</b></div>
-    <span>↓</span><div class="wide dark">Schedule five home batteries</div>
+    <span>↓</span><div class="wide dark">5 homes · 1 battery per home</div>
     <span>↓</span><div class="wide">
     <b>RBC　 ·　 MPC　 ·　 MILP</b><br>Compare delivery and cost</div></section>""")
     with st.expander("Assumptions and sources"):
@@ -66,7 +66,10 @@ def home() -> None:
         ):
             st.markdown(f"[NESO Open Data · source {i}]({url})")
     for p, name, icon in zip(
-        PAGES[1:], ("Explore data", "Battery portfolio", "Simulation lab"), ICONS[1:], strict=True
+        PAGES[1:],
+        ("Explore data", "Homes and batteries", "Optimisation lab"),
+        ICONS[1:],
+        strict=True,
     ):
         st.button(
             name,
@@ -162,29 +165,35 @@ def explorer() -> None:
 
 
 def batteries() -> None:
-    st.title("Battery portfolio")
+    st.title("Homes and batteries")
     repo, _ = runtime_repository()
     assets = event_start_batteries(current_portfolio(repo).batteries)
-    st.write(f"**{len(assets)} batteries · {sum(b.capacity_kwh for b in assets):g} kWh installed**")
     st.write(
-        "All events use the same batteries. Longer events can limit how much power they sustain."
+        f"**{len(assets)} homes · {len(assets)} batteries · "
+        f"{sum(b.capacity_kwh for b in assets):g} kWh installed**"
+    )
+    st.write(
+        "Each London home has its own demand profile and one simulated battery. "
+        "A controller coordinates the five homes to meet one grid request. "
+        "Each battery can power its home and export surplus electricity."
     )
     st.dataframe(
         [
             {
-                "Home": b.household_id,
+                "Home": str(i),
                 "kWh": b.capacity_kwh,
                 "Max kW": b.discharge_limit_kw,
                 "Start": f"{b.initial_soc:.0%}",
             }
-            for b in assets
+            for i, b in enumerate(assets, 1)
         ],
         hide_index=True,
     )
     with st.expander("Battery details"):
-        for b in assets:
+        for i, b in enumerate(assets, 1):
             st.markdown(
-                f"**{b.household_id} · {'Active' if b.participating else 'Excluded'}**  "
+                f"**Home {i} · {b.household_id} · "
+                f"{'Active' if b.participating else 'Excluded'}**  "
                 f"\nCharge up to {b.charge_limit_kw:g} kW · range "
                 f"{b.min_soc:.0%}–{b.max_soc:.0%} · round-trip efficiency "
                 f"{b.charge_efficiency * b.discharge_efficiency:.1%}"
@@ -193,6 +202,7 @@ def batteries() -> None:
         with st.expander("Edit configuration"):
             _configuration_table()
     st.subheader("Event capability")
+    st.write("The same batteries serve every event. Longer events can limit sustained power.")
     _, e, _, rows = select_event()
     limits = resources(standard_scenario(assets, tuple(range(len(rows)))))
     hours = e["duration_minutes"] / 60
@@ -206,7 +216,7 @@ def batteries() -> None:
 
 def main() -> None:
     st.set_page_config(
-        page_title="BatteryFlex", page_icon=":material/battery_charging_full:", layout="centered"
+        page_title="Building Energy Lab", page_icon=":material/home:", layout="centered"
     )
     st.html("""<style>
     .st-key-dock{position:fixed;bottom:0;left:50%;transform:translateX(-50%);max-width:710px;
@@ -215,6 +225,7 @@ def main() -> None:
     .st-key-dock button{padding:4px;flex-direction:column;min-height:48px;gap:1px}
     .st-key-dock button p{font-size:13px}
     .st-key-body{padding-bottom:100px;margin-top:-3.75rem}
+    .st-key-body h1{font-size:clamp(1.55rem,8vw,2.45rem)}
     .st-key-body button{min-height:44px}
     </style>""")
     page = st.session_state.setdefault("page", "Home")
