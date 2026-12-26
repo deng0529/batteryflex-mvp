@@ -1,4 +1,21 @@
-# Current handoff — BatteryFlex MVP v1.0
+# Mobile preview
+
+Use branch `codex/batteryflex-mobile-ui` and entry point `mobile.py`.
+The original `app.py` and its simulation engine are unchanged.
+On the local Windows workspace run `.\run_mobile.ps1` from this checkout.
+It reads the existing sibling BatteryFlex environment without copying secrets.
+Open http://localhost:8512 in the browser.
+
+For a separate Community Cloud app use Python 3.12 and the existing
+BatteryFlex demo secrets. Follow STREAMLIT_DEPLOYMENT.md with the mobile
+branch and entry point above and choose a distinct subdomain.
+Demo mode compares saved LightGBM replays. Owner mode can run missing
+simulations and save portfolio edits to the shared database.
+
+Verified five event comparisons in demo mode, the household and event
+selectors, the methods page and the 375 × 812 home layout.
+
+# Original handoff — BatteryFlex MVP v1.0
 
 20 November 2026. [Streamlit deployment instructions](STREAMLIT_DEPLOYMENT.md).
 
