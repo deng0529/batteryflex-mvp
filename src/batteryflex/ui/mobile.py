@@ -8,35 +8,39 @@ from batteryflex.lcl_source import DOI
 from batteryflex.neso_intervals import event_intervals
 from batteryflex.storage.settings import runtime_repository
 from batteryflex.ui import lcl_lab
-from batteryflex.ui.mobile_lab import lab, methods
+from batteryflex.ui.control_design import architecture_view, battery_model, design
+from batteryflex.ui.mobile_lab import lab
 from batteryflex.ui.neso_events import reviewed_selection
+from batteryflex.ui.operator import home
 from batteryflex.ui.portfolio import _configuration_table, current_portfolio
 
-PAGES = ("Home", "Data", "Batteries", "Lab")
-ICONS = ("home", "dataset", "battery_charging_full", "science")
+PAGES = ("Home", "Data", "Batteries", "Control")
+ICONS = ("home", "dataset", "battery_charging_full", "account_tree")
 
 
 def go(page: str) -> None:
     st.session_state.page = page
 
 
-def home() -> None:
-    st.title("Building Energy Lab")
-    st.write(
-        "How can five homes cut peak grid demand? Compare three ways to schedule "
-        "their batteries and minimise cost."
+def controls() -> None:
+    st.title("Optimal Control")
+    section = st.segmented_control(
+        "View",
+        ["Architecture", "Control system", "Compare"],
+        default="Architecture",
+        width="stretch",
+        label_visibility="collapsed",
+        persist_state="session",
+        key="control_view",
     )
-    st.html("""<style>
-    .flow{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center;font-size:15px}
-    .flow div{padding:10px 4px;background:#e6f5f1;border-radius:12px;color:#07594f}
-    .flow .wide{grid-column:span 2}
-    .flow .dark{background:#112943;color:white}
-    .flow span{grid-column:span 2;color:#087468;line-height:1}
-    </style><section class="flow">
-    <div>NESO event<br><b>When to act</b></div><div>London homes<br><b>Power demand</b></div>
-    <span>↓</span><div class="wide dark">5 homes · 1 battery per home</div>
-    <span>↓</span><div class="wide">
-    <b>RBC　 ·　 MPC　 ·　 MILP</b><br>Compare delivery and cost</div></section>""")
+    if section == "Compare":
+        lab(select_event)
+        return
+    elif section == "Control system":
+        design()
+        return
+    else:
+        architecture_view()
     with st.expander("Assumptions and sources"):
         events, samples, _ = reviewed_selection()
         s = standard_scenario(event_start_batteries(current_defaults()), (0,))
@@ -65,20 +69,6 @@ def home() -> None:
             dict.fromkeys(samples[e["resource_id"]].source_url for e in events), 1
         ):
             st.markdown(f"[NESO Open Data · source {i}]({url})")
-    for p, name, icon in zip(
-        PAGES[1:],
-        ("Explore data", "Homes and batteries", "Optimisation lab"),
-        ICONS[1:],
-        strict=True,
-    ):
-        st.button(
-            name,
-            icon=f":material/{icon}:",
-            width="stretch",
-            on_click=go,
-            args=(p,),
-            type="primary" if p == "Lab" else "secondary",
-        )
 
 
 def current_defaults() -> tuple:
@@ -87,18 +77,19 @@ def current_defaults() -> tuple:
     return default_portfolio().batteries
 
 
-def select_event() -> tuple:
+def select_event(*, comparison: bool = False) -> tuple:
     events, samples, _ = reviewed_selection()
     lookup = {e["internal_scenario_id"]: e for e in events}
     prior = st.session_state.get("selected_event")
     key = st.selectbox(
         "NESO event",
         list(lookup),
-        index=list(lookup).index(prior) if prior in lookup else None,
+        index=0 if comparison else (list(lookup).index(prior) if prior in lookup else None),
         format_func=lambda k: str(lookup[k]["delivery_date"]),
-        key="event_" + st.session_state.page,
+        key="compare_event" if comparison else "event_" + st.session_state.page,
     )
-    st.session_state.selected_event = key
+    if not comparison:
+        st.session_state.selected_event = key
     if key is None:
         st.stop()
     event = lookup[key]
@@ -118,32 +109,35 @@ def explorer() -> None:
         == "NESO events"
     ):
         _, e, _, rows = select_event()
-        st.subheader("Event details")
-        st.table(
-            pd.DataFrame(
-                {
-                    "Event": ["Date", "Start (GMT)", "End (GMT)", "Duration"],
-                    "Value": [
-                        str(e["delivery_date"]),
-                        str(e["start_time"]),
-                        str(e["end_time"]),
-                        f"{e['duration_minutes']} min",
-                    ],
-                }
-            ),
-            hide_index=True,
-        )
-        st.subheader("National request")
-        st.dataframe(
-            [
-                {
-                    "Start (GMT)": str(r["start_utc"])[11:16],
-                    "Request (MW)": r["national_requirement_mw"],
-                }
-                for r in rows
-            ],
-            hide_index=True,
-        )
+        left, right = st.columns(2, gap="large")
+        with left:
+            st.subheader("Event details")
+            st.table(
+                pd.DataFrame(
+                    {
+                        "Event": ["Date", "Start (GMT)", "End (GMT)", "Duration"],
+                        "Value": [
+                            str(e["delivery_date"]),
+                            str(e["start_time"]),
+                            str(e["end_time"]),
+                            f"{e['duration_minutes']} min",
+                        ],
+                    }
+                ),
+                hide_index=True,
+            )
+        with right:
+            st.subheader("National request")
+            st.dataframe(
+                [
+                    {
+                        "Start (GMT)": str(r["start_utc"])[11:16],
+                        "Request (MW)": r["national_requirement_mw"],
+                    }
+                    for r in rows
+                ],
+                hide_index=True,
+            )
         return
     frame, _, selected, _, _ = lcl_lab.load_prepared(str(lcl_lab.DATA_DIRECTORY), 0)
     household = st.selectbox("Household", selected.household_id.tolist(), index=None)
@@ -160,8 +154,11 @@ def explorer() -> None:
             "Energy (kWh)": rows.source_kwh,
         }
     )
-    st.line_chart(df, x="GMT", y="Demand (kW)", color="#087468", height=225)
-    st.dataframe(df, hide_index=True, height=260)
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.line_chart(df, x="GMT", y="Demand (kW)", color="#087468", height=225)
+    with right:
+        st.dataframe(df, hide_index=True, height=260)
 
 
 def batteries() -> None:
@@ -177,68 +174,99 @@ def batteries() -> None:
         "A controller coordinates the five homes to meet one grid request. "
         "Each battery can power its home and export surplus electricity."
     )
-    st.dataframe(
-        [
-            {
-                "Home": str(i),
-                "kWh": b.capacity_kwh,
-                "Max kW": b.discharge_limit_kw,
-                "Start": f"{b.initial_soc:.0%}",
-            }
-            for i, b in enumerate(assets, 1)
-        ],
-        hide_index=True,
-    )
-    with st.expander("Battery details"):
-        for i, b in enumerate(assets, 1):
-            st.markdown(
-                f"**Home {i} · {b.household_id} · "
-                f"{'Active' if b.participating else 'Excluded'}**  "
-                f"\nCharge up to {b.charge_limit_kw:g} kW · range "
-                f"{b.min_soc:.0%}–{b.max_soc:.0%} · round-trip efficiency "
-                f"{b.charge_efficiency * b.discharge_efficiency:.1%}"
-            )
-    if repo and repo.writable:
-        with st.expander("Edit configuration"):
-            _configuration_table()
-    st.subheader("Event capability")
-    st.write("The same batteries serve every event. Longer events can limit sustained power.")
-    _, e, _, rows = select_event()
-    limits = resources(standard_scenario(assets, tuple(range(len(rows)))))
-    hours = e["duration_minutes"] / 60
-    energy = limits["usable_at_final_reserve_kwh"]
-    st.metric("Energy above reserve", f"{energy:.2f} kWh")
-    st.write(
-        f"Over **{hours:g} h**, the average discharge is limited to "
-        f"**{min(energy / hours, limits['power_kw']):.2f} kW** or less, before connection limits."
-    )
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.dataframe(
+            [
+                {
+                    "Home": str(i),
+                    "kWh": b.capacity_kwh,
+                    "Max kW": b.discharge_limit_kw,
+                    "Start": f"{b.initial_soc:.0%}",
+                }
+                for i, b in enumerate(assets, 1)
+            ],
+            hide_index=True,
+        )
+        battery_model()
+        with st.expander("Battery details"):
+            for i, b in enumerate(assets, 1):
+                st.markdown(
+                    f"**Home {i} · {b.household_id} · "
+                    f"{'Active' if b.participating else 'Excluded'}**  "
+                    f"\nCharge up to {b.charge_limit_kw:g} kW · range "
+                    f"{b.min_soc:.0%}–{b.max_soc:.0%} · round-trip efficiency "
+                    f"{b.charge_efficiency * b.discharge_efficiency:.1%}"
+                )
+        if repo and repo.writable:
+            with st.expander("Edit configuration"):
+                _configuration_table()
+    with right:
+        st.subheader("Event capability")
+        st.write("The same batteries serve every event. Longer events can limit sustained power.")
+        _, e, _, rows = select_event()
+        limits = resources(standard_scenario(assets, tuple(range(len(rows)))))
+        hours = e["duration_minutes"] / 60
+        energy = limits["usable_at_final_reserve_kwh"]
+        st.metric("Energy above reserve", f"{energy:.2f} kWh")
+        st.write(
+            f"Over **{hours:g} h**, the average discharge is limited to "
+            f"**{min(energy / hours, limits['power_kw']):.2f} kW** or less, "
+            "before connection limits."
+        )
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="Building Energy Lab", page_icon=":material/home:", layout="centered"
+        page_title="Building Flexibility", page_icon=":material/home:", layout="wide"
     )
     st.html("""<style>
+    .stMainBlockContainer{max-width:1440px;padding:4rem 4vw 2rem}
+    .st-key-body h1{font-size:clamp(1.55rem,4vw,2.15rem)}
+    .st-key-body button{min-height:44px}
+    .st-key-dock button{min-height:44px}
+    @media(min-width:850px){
+    .st-key-dock{border-bottom:1px solid #d5e0e9;padding-bottom:8px}
+    .st-key-dock button p{font-size:16px;font-weight:600}
+    .st-key-body .opname{font-size:34px}
+    .st-key-body .pair{padding:16px 20px}
+    .st-key-body .capacity{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .st-key-body .check{grid-column:1/-1}
+    .st-key-body .pair:only-child{grid-column:1/-1}
+    }
+    @media(max-width:849px){
+    .stMainBlockContainer{padding:4rem 1rem 1rem}
     .st-key-dock{position:fixed;bottom:0;left:50%;transform:translateX(-50%);max-width:710px;
     width:100%;background:white;border-top:1px solid #d5e0e9;
     padding:7px 6px max(8px,env(safe-area-inset-bottom));z-index:99}
     .st-key-dock button{padding:4px;flex-direction:column;min-height:48px;gap:1px}
     .st-key-dock button p{font-size:13px}
-    .st-key-body{padding-bottom:100px;margin-top:-3.75rem}
-    .st-key-body h1{font-size:clamp(1.55rem,8vw,2.45rem)}
-    .st-key-body button{min-height:44px}
+    .st-key-body{padding-bottom:110px;margin-top:-1.1rem}
+    .st-key-operator .op{padding-top:1px}
+    .st-key-body [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]){
+        flex-wrap:wrap}
+    .st-key-body [data-testid="stColumn"]{min-width:100%}
+    }
+    @media(max-width:520px){
+    .st-key-dock button p{font-size:12px;line-height:14px}
+    .st-key-control_view button{padding-inline:4px}
+    .st-key-control_view button p{font-size:13px}
+    }
+    @media(max-width:370px){
+    .st-key-dock button [data-testid="stIconMaterial"]{display:none}
+    .st-key-dock button{padding:3px;gap:0}
+    .st-key-dock button p{font-size:11px}
+    }
     </style>""")
     page = st.session_state.setdefault("page", "Home")
     with st.container(key="dock", horizontal=True, gap="xxsmall"):
         for name, icon in zip(PAGES, ICONS, strict=True):
             st.button(
-                name,
+                "Optimal Control" if name == "Control" else name,
                 icon=f":material/{icon}:",
                 key="nav" + name,
                 width="stretch",
-                type="primary"
-                if name == page or (page == "Methods" and name == "Lab")
-                else "tertiary",
+                type="primary" if name == page else "tertiary",
                 on_click=go,
                 args=(name,),
             )
@@ -248,8 +276,7 @@ def main() -> None:
                 "Home": home,
                 "Data": explorer,
                 "Batteries": batteries,
-                "Lab": lambda: lab(select_event, go),
-                "Methods": lambda: methods(go),
+                "Control": controls,
             }[page]()
         except (ValueError, RuntimeError, OSError, KeyError) as exc:
             st.error(f"Unable to load this view. {exc}")

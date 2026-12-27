@@ -337,12 +337,27 @@ def _guard_export(
     return action + exports * min(1.0, surplus / total)
 
 
+def _home_first(available: np.ndarray, demand: np.ndarray, request: float) -> np.ndarray:
+    """Cover residual home loads first, then rescale only surplus allocations."""
+    budget = min(max(0.0, request), float(available.sum()))
+    if not budget:
+        return np.zeros_like(available)
+    local = np.minimum(available, np.maximum(0, demand))
+    if local.sum() >= budget:
+        return local * (budget / local.sum())
+    proportional = available * (budget / available.sum())
+    surplus = np.maximum(0, proportional - local)
+    return local + surplus * ((budget - local.sum()) / surplus.sum())
+
+
 def _rbc(
     s: Scenario,
     load: np.ndarray,
     state: np.ndarray,
     k: int,
     delivered: float,
+    *,
+    feedback: bool = False,
 ) -> tuple[np.ndarray, dict]:
     capacity, lower, _, _, _, ec, ed, _ = _limits(s)
     lo, hi = _action_bounds(s, load, state)
@@ -360,10 +375,16 @@ def _rbc(
         available = np.maximum(0, idle + available)
         total = available.sum()
         allocation = (
-            available * min(1, max(0, requested + idle.sum()) / total) if total else available
+            _home_first(available, load + idle, requested + idle.sum())
+            if feedback
+            else (
+                available * min(1, max(0, requested + idle.sum()) / total) if total else available
+            )
         )
         return idle - allocation, {
-            "rule": "Event | distribute requested reduction by available discharge",
+            "rule": "Event | cover homes before exports"
+            if feedback
+            else "Event | distribute requested reduction by available discharge",
             "available_discharge_kw": available.tolist(),
             "allocated_discharge_kw": allocation.tolist(),
             "remaining_request_kw": float(max(0, requested + idle.sum())),
@@ -391,6 +412,9 @@ def _trajectory(
     forecast: np.ndarray,
     load: np.ndarray,
     fixed: np.ndarray | None,
+    *,
+    feedback: bool = False,
+    estimates: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[dict]]:
     capacity, lower, upper, _, _, _, _, _ = _limits(s)
     states = np.zeros((s.steps + 1, len(s.batteries)))
@@ -408,14 +432,18 @@ def _trajectory(
             details = {"step": k + 1, "rule": "Apply scheduled control within realised limits"}
         elif method == "MPC":
             window = forecast[k : k + s.prediction_steps].copy()
-            # Only the current measurement is revealed. Later rows remain saved forecasts.
-            if s.simulation_mode == "FULL_DAY":
+            # Never substitute later rows, even when feedback estimates are precomputed.
+            if estimates is not None:
+                window[0] = estimates[k]
+            elif feedback or s.simulation_mode == "FULL_DAY":
                 window[0] = load[k]
             proposal, details = _solve(s, window, state, k, delivered)
             requested = proposal[0]
         else:
-            decision_load = forecast[k] if s.simulation_mode == "EVENT_ONLY" else load[k]
-            requested, rule = _rbc(s, decision_load, state, k, delivered)
+            decision_load = load[k] if feedback or s.simulation_mode == "FULL_DAY" else forecast[k]
+            if estimates is not None:
+                decision_load = estimates[k]
+            requested, rule = _rbc(s, decision_load, state, k, delivered, feedback=feedback)
             details = {"step": k + 1, **rule}
         lo, hi = _action_bounds(s, load[k], state)
         feasible = np.clip(requested, lo, hi)

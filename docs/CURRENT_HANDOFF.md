@@ -1,16 +1,74 @@
 # Mobile preview
 
+Home opens the aggregator view. Choose one historical NESO window.
+The national request is in MW and the simulated local target is in kW.
+Available power accounts for duration, initial charge, reserve, conversion
+efficiency and battery ratings. The initial screen excludes connection limits.
+The two bars show the requested share of sustained power and usable energy.
+Both must be sufficient. National MW and individual homes are expandable.
+Match & dispatch uses the selected homes and controller in Completed readings mode.
+RBC is the default. Demo MPC and MILP use prepared schedules for eligible home
+selections. Replace the whole mobile_feedback section including schedules when
+deploying this version. The simulation checks physical limits and delivery
+in every interval. No dispatch is issued. Home selections remain in the session.
+Optimal Control opens Architecture, a proposed remote control centre with
+one gateway per home. Purple timings describe assumed sampling and dispatch
+intervals. Expand "How the different clocks work" for a 90-minute example.
+The replay remains half-hourly. Control system shows the feedback loop and three
+interactive flowcharts, stacked on phones. Open each numbered step for its
+equations, variable definitions, units and inline examples. All three controllers
+use the same simulated 17:00–18:00 event. Step 6 shows realised readings and
+step 7 calculates cost. The full battery model is under Homes and batteries.
+The diagrams describe a historical replay and do not connect to devices.
+Both planners open the same Step 3 matrix guide. Its separate four-interval
+case uses the dispatch engine with a first-slot demand surprise. The regression
+test checks all four pre-solve matrix dimensions and the initial objective.
+The feedback diagram and the first-solve summary share marker A. The summary
+links to the same matrix guide. Desktop uses wide columns and top navigation.
+Below 850 px the app stacks columns and moves navigation to the bottom.
+Verified locally at 320, 375, 768, 900 and 1366 px. All 382 tests and Ruff checks passed.
+Optimal Control → Compare defaults to 18 March 2025. Selecting an event
+automatically displays one cost table and a short conclusion for completed
+readings and the saved portfolio. No automatic storage writes. Verified all
+five events on port 8512. All three methods met every interval in these replays.
+The notes below the table distinguish modelled costs from profit and summarise
+the five reference runs. RBC cost least in all five. Recheck this fixed finding
+if the reference data changes. The full suite passed 383 tests and Ruff passed.
+
 Use branch `codex/batteryflex-mobile-ui` and entry point `mobile.py`.
-The original `app.py` and its simulation engine are unchanged.
+The original `app.py` uses the previous dispatch defaults. Only the mobile
+comparison opts into household-first RBC and rolling MPC with forecast correction.
 On the local Windows workspace run `.\run_mobile.ps1` from this checkout.
 It reads the existing sibling BatteryFlex environment without copying secrets.
 Open http://localhost:8512 in the browser.
 
 For a separate Community Cloud app use Python 3.12 and the existing
-BatteryFlex demo secrets. Follow STREAMLIT_DEPLOYMENT.md with the mobile
+BatteryFlex demo secrets plus the generated `[mobile_feedback]` section
+from `outputs/mobile_feedback.toml`. Follow STREAMLIT_DEPLOYMENT.md with the mobile
 branch and entry point above and choose a distinct subdomain.
-Demo mode compares saved LightGBM replays. Owner mode can run missing
-simulations and save portfolio edits to the shared database.
+Demo mode checks prepared actions against the verified MILP benchmark and
+replays them without solving or writing to cloud storage. Owner mode computes
+the new decisions in memory and can save the standard MILP benchmark.
+
+To rebuild the demo after changing inputs or controller version, run
+`python scripts/prepare_mobile.py` with this checkout installed and its
+read-only database settings available. On this Windows workspace use
+
+```powershell
+$env:PYTHONPATH = "src"
+$py = "..\batteryflex\.venv\Scripts\python.exe"
+& $py -m dotenv -f ..\batteryflex\.env run --no-override -- $py scripts/prepare_mobile.py
+```
+
+Copy the regenerated section to the mobile app secrets when deploying.
+Keep these outputs out of Git. The default Completed readings mode assumes
+zero reporting delay for the previous half hour. RBC uses that average.
+MPC corrects its first forecast with half the previous error and floors it
+at zero. The 0.5 gain is illustrative. All later predictions stay unchanged.
+The first decision uses the immediately preceding pre-event reading and forecast.
+The optional Ideal feedback mode gives both controllers the upcoming average
+early, introducing look-ahead bias. The fixed MILP uses the same original
+forecast in both modes. Actual demand determines physical limits and cost.
 
 Verified five event comparisons in demo mode, the household and event
 selectors, the methods page and the 375 × 812 home layout.
