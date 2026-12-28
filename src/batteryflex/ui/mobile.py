@@ -244,25 +244,21 @@ def main() -> None:
     .st-key-body .pair:only-child{grid-column:1/-1}
     }
     @media(max-width:849px){
-    .stMainBlockContainer{padding:4rem 1rem 1rem}
-    /* The Cloud badge sits outside the app frame. Reserve its own bottom strip. */
-    :root{--cloud-clearance:calc(80px + env(safe-area-inset-bottom,0px))}
-    .st-key-dock{position:fixed;bottom:var(--cloud-clearance);left:50%;transform:translateX(-50%);max-width:710px;
-    width:100%;background:white;border-top:1px solid #d5e0e9;
-    padding:7px 6px;z-index:99;box-sizing:border-box}
-    .st-key-dock::after{content:"";position:absolute;top:100%;left:0;width:100%;
-    height:var(--cloud-clearance);background:white;pointer-events:none}
+    [data-testid="stHeader"],[data-testid="stToolbar"]{display:none!important}
+    .stMainBlockContainer{padding:calc(12px + env(safe-area-inset-top,0px)) 1rem 1rem}
+    /* Keep navigation in document flow, clear of the host's floating footer. */
+    .st-key-dock{position:static;width:100%;border-bottom:1px solid #d5e0e9;padding-bottom:8px}
     .st-key-dock:has(>div:nth-child(4)),
     .st-key-dock [data-testid="stHorizontalBlock"]:has(>div:nth-child(4)){
-    display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important}
+    display:grid!important;grid-template-columns:
+    minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.5fr);gap:4px!important}
     .st-key-dock>div,.st-key-dock [data-testid="stHorizontalBlock"]>div{
     min-width:0!important;width:100%!important}
-    .st-key-dock button{padding:4px;flex-direction:column;min-height:56px;gap:1px;width:100%}
-    .st-key-dock button>div,.st-key-dock button :has(>[data-testid="stIconMaterial"]){
-    flex-direction:column!important;gap:1px!important;justify-content:center;align-items:center}
-    .st-key-dock button [data-testid="stMarkdownContainer"]{text-align:center}
-    .st-key-dock button p{font-size:13px;white-space:normal;line-height:15px}
-    .st-key-body{padding-bottom:calc(100px + var(--cloud-clearance));margin-top:-1.1rem}
+    .st-key-dock button{position:relative;padding:2px;min-height:52px;width:100%}
+    .st-key-dock button [data-testid="stIconMaterial"]{display:none}
+    .st-key-dock button p{position:absolute;inset:2px;display:grid;place-items:center;
+    text-align:center;white-space:normal;font-size:14px;line-height:16px;margin:0}
+    .st-key-body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
     .st-key-operator .op{padding-top:1px}
     .st-key-body [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]){
         flex-wrap:wrap}
@@ -274,8 +270,6 @@ def main() -> None:
     .st-key-control_view button p{font-size:13px}
     }
     @media(max-width:370px){
-    .st-key-dock button [data-testid="stIconMaterial"]{display:none}
-    .st-key-dock button{padding:3px;gap:0}
     .st-key-dock button p{font-size:11px}
     }
     </style>""")

@@ -1,8 +1,11 @@
 # Mobile preview
 
-Below 850 px the four navigation buttons share one row above the Cloud badge.
-The bottom strip reserves 80 px plus the phone safe area. The content has
-matching scroll clearance to keep the final controls reachable.
+Mobile navigation sits above the page content and scrolls with it.
+The app hides its own mobile header. Cloud's outer frame owns its badges.
+For a phone shortcut the direct frame URL currently works at
+https://buildingenergyflex.streamlit.app/~/+/?embed=true (internal route,
+subject to change). The public embed URL /?embed=true retains a footer.
+Extra bottom space lets the last action scroll clear of Cloud controls.
 
 Home opens the aggregator view. Choose one historical NESO window.
 The national request is in MW and the simulated local target is in kW.
@@ -33,7 +36,7 @@ case uses the dispatch engine with a first-slot demand surprise. The regression
 test checks all four pre-solve matrix dimensions and the initial objective.
 The feedback diagram and the first-solve summary share marker A. The summary
 links to the same matrix guide. Desktop uses wide columns and top navigation.
-Below 850 px the app stacks columns and moves navigation to the bottom.
+Below 850 px the app stacks columns and keeps navigation at the top.
 Verified locally at 320, 375, 768, 900 and 1366 px. All 382 tests and Ruff checks passed.
 Optimal Control → Compare defaults to 18 March 2025. Selecting an event
 automatically displays one cost table and a short conclusion for completed

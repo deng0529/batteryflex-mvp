@@ -26,9 +26,11 @@ def test_mobile_selection_and_methods() -> None:
     app = AppTest.from_file("../mobile.py", default_timeout=30).run()
     assert not app.error and not app.exception
     css = " ".join(str(el.proto) for el in app.get("html"))
-    assert "bottom:var(--cloud-clearance)" in css
-    assert "80px + env(safe-area-inset-bottom" in css
-    assert "grid-template-columns:repeat(4,minmax(0,1fr))" in css
+    assert "stToolbar" in css and "safe-area-inset-top" in css
+    assert ".st-key-dock{position:static" in css
+    assert ".st-key-dock{position:fixed" not in css
+    assert "96px + env(safe-area-inset-bottom" in css
+    assert [b.label for b in app.button[:4]] == ["Home", "Data", "Batteries", "Optimal Control"]
     for key in ("navData", "navBatteries", "navHome", "navControl"):
         assert not app.button(key=key).disabled
         app.button(key=key).click().run()
