@@ -1,6 +1,6 @@
-"""Build portable demo decisions offline from verified saved MILP inputs."""
+"""Verify mobile schedules locally. Use --publish to append them to the mobile-only table."""
 
-import json
+import argparse
 from itertools import combinations
 
 import numpy as np
@@ -15,14 +15,20 @@ from batteryflex.storage.dispatch_runs import (
     resolve_inputs,
     saved_portfolio,
 )
-from batteryflex.storage.settings import ROOT, runtime_repository
+from batteryflex.storage.mobile_schedules import publish
+from batteryflex.storage.settings import runtime_repository
 from batteryflex.ui.neso_events import reviewed_selection
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publish", action="store_true")
+    args = parser.parse_args()
     repo, _ = runtime_repository()
     if repo is None:
         raise ValueError("Connect the reviewed database before preparing the demo.")
+    if args.publish:
+        repo.require_owner()
     pid, p = saved_portfolio(repo)
     assets = event_start_batteries(p.batteries)
     events, samples, _ = reviewed_selection()
@@ -45,11 +51,14 @@ def main() -> None:
         first = steps[0]
         if first < 1 or timeline[first] - timeline[first - 1] != pd.Timedelta(minutes=30):
             raise ValueError("Previous forecast interval unavailable")
-        previous = replay_load(repo, resolved.dataset_id, timeline[first - 1 : first])[0]
+        readings = replay_load(repo, resolved.dataset_id, timeline[[first - 1, *steps]])
+        previous = readings[0]
         saved.update(prepare(s, benchmark, (previous, pred[first - 1])))
         runs = compare_feedback(s, benchmark, saved)
-        readings = np.vstack([previous, benchmark["realized"]["load_kw"]])
+        if not np.array_equal(readings[1:], benchmark["realized"]["load_kw"]):
+            raise ValueError("Saved benchmark readings have changed")
         forecast = pred[[first - 1, *steps]]
+        event_id = e["internal_scenario_id"]
         active = [i for i, b in enumerate(assets) if b.participating]
         for n in range(1, len(active) + 1):
             for selected in combinations(active, n):
@@ -57,27 +66,28 @@ def main() -> None:
                 if sum(p for _, p in availability(scenario)) + 1e-6 < scenario.target_kw:
                     continue
                 key = schedule_key(scenario, readings, forecast)
-                schedules[key] = {}
+                actions = {}
+                schedules[event_id, key] = actions
                 for method in ("MPC", "MILP"):
                     d = dispatch_match(scenario, readings, method, forecast)
                     power = np.subtract(d["charge_kw"], d["discharge_kw"])
-                    schedules[key][method] = power.tolist()
-                    replay = dispatch_match(scenario, readings, method, forecast, schedules)
+                    actions[method] = power.tolist()
+                    replay = dispatch_match(scenario, readings, method, forecast, {key: actions})
                     if not np.isclose(replay["objective"], d["objective"]):
                         raise ValueError("Dispatch replay mismatch")
-        print(e["delivery_date"], [round(r["realized"]["import_kwh"], 6) for r in runs.values()])
-    path = ROOT / "outputs/mobile_feedback.toml"
-    path.parent.mkdir(exist_ok=True)
-    path.with_suffix(".tmp").write_text(
-        "[mobile_feedback]\nrecords = '"
-        + json.dumps(saved, separators=(",", ":"))
-        + "'\n"
-        + "schedules = '"
-        + json.dumps(schedules, separators=(",", ":"))
-        + "'\n",
-        encoding="utf8",
-    )
-    path.with_suffix(".tmp").replace(path)
+        full_key = schedule_key(s, readings, forecast)
+        stored = {full_key: schedules[event_id, full_key]}
+        for method, run in runs.items():
+            replay = dispatch_match(s, readings, method, forecast, stored)
+            if not np.isclose(replay["objective"], run["realized"]["objective"]):
+                raise ValueError("Comparison does not match the verified benchmark")
+        print(
+            e["delivery_date"], [round(r["realized"]["objective"] * 100, 2) for r in runs.values()]
+        )
+    print("Verified schedules:", len(schedules))
+    if args.publish:
+        publish(repo, schedules)
+        print("Mobile schedules published")
 
 
 if __name__ == "__main__":

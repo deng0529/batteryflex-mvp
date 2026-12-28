@@ -1,7 +1,5 @@
 """One event, one baseline and three comparable controllers."""
 
-import json
-import tomllib
 from collections.abc import Callable
 
 import numpy as np
@@ -11,27 +9,14 @@ import streamlit as st
 from batteryflex.dispatch import METHODS, Scenario
 from batteryflex.dispatch_event import event_start_batteries, standard_scenario
 from batteryflex.matching import dispatch_match
-from batteryflex.mobile_feedback import compare_feedback
-from batteryflex.storage.dispatch_runs import load_saved_run, saved_portfolio
-from batteryflex.storage.settings import ROOT, runtime_repository
+from batteryflex.storage.dispatch_runs import saved_portfolio
+from batteryflex.storage.mobile_schedules import load_schedules
+from batteryflex.storage.settings import runtime_repository
 from batteryflex.ui.dispatch import (
     _actual,
-    _dispatch_reference,
     _event_window,
     _forecast,
 )
-
-
-def demo_records(name: str) -> dict:
-    path = ROOT / "outputs/mobile_feedback.toml"
-    if path.exists():
-        section = tomllib.loads(path.read_text(encoding="utf8"))["mobile_feedback"]
-    else:
-        try:
-            section = st.secrets.get("mobile_feedback", {})
-        except FileNotFoundError:
-            section = {}
-    return json.loads(section.get(name, "{}"))
 
 
 def cost_terms(d: dict, s: Scenario) -> tuple[float, ...]:
@@ -138,34 +123,18 @@ def lab(select_event: Callable) -> None:
         st.info("Connect the BatteryFlex database to compare results.")
         return
     storage = str(getattr(repo.db, "endpoint", getattr(repo.db, "path", repo.objects.cache)))
-    pid, p = saved_portfolio(repo)
+    _, p = saved_portfolio(repo)
     assets = event_start_batteries(p.batteries)
-    resolved, ref, timeline, steps, pred = _forecast(repo, storage, key, e, samples, "LightGBM")
+    resolved, _, timeline, steps, pred = _forecast(repo, storage, key, e, samples, "LightGBM")
     first = steps[0]
     previous_prediction = pred[first - 1] if first > 0 else None
     timeline, pred, steps = _event_window(timeline, pred, steps)
     s = standard_scenario(assets, steps)
-    if repo.writable:
-        if previous_prediction is None:
-            raise ValueError("Previous forecast interval unavailable")
-        window = timeline.insert(0, timeline[0] - pd.Timedelta(minutes=30))
-        readings = _actual(repo, storage, resolved.dataset_id, tuple(window))
-        forecast = np.vstack((previous_prediction, pred))
-        replay = {m: dispatch_match(s, readings, m, forecast) for m in METHODS}
-        cost_comparison(replay, s)
-        return
-    reference = _dispatch_reference(
-        ref,
-        pid,
-        {
-            b.household_id: b.discharge_limit_kw
-            for b in assets
-            if b.participating and b.export_limit_kw is None
-        },
-    )
-    benchmark = load_saved_run(repo, s, "MILP", reference)
-    if not benchmark or not benchmark.get("realized"):
-        st.warning("The forecast benchmark is unavailable for this event.")
-        return
-    results = compare_feedback(s, benchmark, demo_records("records"))
-    cost_comparison({m: r["realized"] for m, r in results.items()}, s)
+    if previous_prediction is None:
+        raise ValueError("Previous forecast interval unavailable")
+    window = timeline.insert(0, timeline[0] - pd.Timedelta(minutes=30))
+    readings = _actual(repo, storage, resolved.dataset_id, tuple(window))
+    forecast = np.vstack((previous_prediction, pred))
+    saved = None if repo.writable else load_schedules(repo, key, s, readings, forecast)
+    replay = {m: dispatch_match(s, readings, m, forecast, saved) for m in METHODS}
+    cost_comparison(replay, s)

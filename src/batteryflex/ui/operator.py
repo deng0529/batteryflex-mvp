@@ -7,9 +7,9 @@ from batteryflex.dispatch import DT, EPS, METHODS, Scenario
 from batteryflex.event_engine import replay_intervals
 from batteryflex.matching import availability, dispatch_match, match_scenario
 from batteryflex.neso_manifest import load_selection
+from batteryflex.storage.mobile_schedules import load_schedules
 from batteryflex.storage.settings import runtime_repository
 from batteryflex.ui.dispatch import _actual, _forecast
-from batteryflex.ui.mobile_lab import demo_records
 from batteryflex.ui.portfolio import current_portfolio
 
 
@@ -293,9 +293,9 @@ def _request() -> None:
                     raise ValueError("Forecast does not cover this request and preceding interval.")
                 forecast = prediction[positions]
                 dataset = resolved.dataset_id
-                if not repo.writable:
-                    schedules = demo_records("schedules")
             readings = _actual(repo, storage, dataset, tuple(window))
+            if forecast is not None and not repo.writable:
+                schedules = load_schedules(repo, key, s, readings, forecast)
             st.session_state.match_report = dispatch_match(s, readings, method, forecast, schedules)
             st.rerun()
     st.caption("Simulated dispatch only · No live commands")
