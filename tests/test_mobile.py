@@ -26,12 +26,19 @@ def test_mobile_selection_and_methods() -> None:
     app = AppTest.from_file("../mobile.py", default_timeout=30).run()
     assert not app.error and not app.exception
     app.button(key="navControl").click().run()
-    assert app.title[0].value == "Optimal Control"
+    assert not app.title
     view = app.segmented_control(key="control_view")
     assert view.value == "Architecture"
-    assert any(e.label == "How the different clocks work" for e in app.expander)
+    assert [e.label for e in app.expander] == [
+        "Communication and timing",
+        "Assumptions and sources",
+    ]
     view.set_value("Control system").run()
-    assert not any(e.label == "How the different clocks work" for e in app.expander)
+    assert [e.label for e in app.expander if e.label.endswith("flowchart")] == [
+        "RBC flowchart",
+        "MPC flowchart",
+        "MILP flowchart",
+    ]
     assert not app.exception and len(app.latex) >= 15
     assert app.button(key="summary_matrix").label == "View matrices and solver steps"
     math = " ".join(item.value for item in app.latex)

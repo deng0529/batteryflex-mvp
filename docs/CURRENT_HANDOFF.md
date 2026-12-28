@@ -13,7 +13,10 @@ deploying this version. The simulation checks physical limits and delivery
 in every interval. No dispatch is issued. Home selections remain in the session.
 Optimal Control opens Architecture, a proposed remote control centre with
 one gateway per home. Purple timings describe assumed sampling and dispatch
-intervals. Expand "How the different clocks work" for a 90-minute example.
+intervals. The landscape diagram has a mobile zoom option. Communication and
+timing and Assumptions and sources start closed, as do the three flowcharts.
+The latest suite had 382 passes and one overview startup timeout that passed
+on retry. Ruff passed. Verified both tabs on port 8512 and checked Compare.
 The replay remains half-hourly. Control system shows the feedback loop and three
 interactive flowcharts, stacked on phones. Open each numbered step for its
 equations, variable definitions, units and inline examples. All three controllers

@@ -12,19 +12,26 @@ def diagram(svg: str, title: str) -> None:
 
 
 def architecture_view() -> None:
-    st.caption(
-        "Purple times are assumptions. Replay uses 30-minute data and sends no live commands."
+    chart = image_tag(architecture(), "NESO, remote aggregator and five home gateways")
+    st.html(
+        """<style>
+        .architecture-map{max-width:1400px;margin:auto}
+        .architecture-map img{display:block}
+        .architecture-map details{display:none}
+        @media(max-width:950px){
+          .architecture-map details{display:block}
+          .architecture-map summary{color:#087468;font-weight:600;padding:10px 0}
+          .architecture-map .zoom{overflow-x:auto}
+          .architecture-map .zoom img{min-width:1050px}
+        }
+        </style><div class="architecture-map">"""
+        + chart
+        + "<details><summary>Enlarge diagram · swipe to explore</summary>"
+        + '<div class="zoom">'
+        + chart
+        + "</div></details></div>"
     )
-    physical, notes = st.columns([0.45, 0.55], gap="large")
-    with physical:
-        diagram(architecture(), "Grid operator, remote aggregator and five homes")
-    with notes:
-        st.subheader("Communication and timing")
-        architecture_notes()
-
-
-def architecture_notes() -> None:
-    with st.expander("How the different clocks work", expanded=True):
+    with st.expander("Communication and timing", expanded=False):
         st.info(
             "Example · 17:00–18:30 event. Send setpoints at 17:00, 17:30 and 18:00. "
             "RBC or MPC calculates three times. MILP calculates one three-step schedule. "
@@ -52,7 +59,7 @@ The interval is the time between updates, not the solver runtime or network dela
 **Replay** uses completed half-hour readings and simulated battery states. It does
 not reconstruct second-by-second readings or model communication delays.
 """)
-    with st.expander("Where do measurements and forecasts come from?"):
+        st.markdown("**Where do measurements and forecasts come from?**")
         st.markdown("""
 **Grid operator.** The event specifies a national request and time window. The aggregator uses
 a separate local reduction target for its five homes.
@@ -127,12 +134,6 @@ def design() -> None:
         optimisation_summary()
     st.subheader("Dispatch algorithms")
 
-    st.write("**One example · five homes · 17:00–18:00**")
-    st.caption(
-        "Open the numbered steps to follow Home 1 through two half-hours. "
-        "All three methods use the same simulated inputs. kW measures power. "
-        "kWh measures energy. Multiply average kW by hours to get kWh."
-    )
     st.html("""<style>
     [class*="st-key-flow_"] summary {background:#edf5fa;border-radius:9px}
     [class*="st-key-flow_"] summary p {font-weight:600;color:#143850}
@@ -140,8 +141,10 @@ def design() -> None:
     [class*="st-key-flow_"] .katex-display {overflow-x:auto;padding:5px 0}
     </style>""")
     for col, method in zip(st.columns(3), ("RBC", "MPC", "MILP"), strict=True):
-        with col, st.container(key="flow_" + method, gap="xxsmall"):
-            flow(method)
+        with col, st.expander(method + " flowchart", expanded=False):
+            st.caption("Five homes · 17:00–18:00. Open a step for the equations and example.")
+            with st.container(key="flow_" + method, gap="xxsmall"):
+                flow(method)
 
 
 def battery_model() -> None:

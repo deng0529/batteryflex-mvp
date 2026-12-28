@@ -23,7 +23,6 @@ def go(page: str) -> None:
 
 
 def controls() -> None:
-    st.title("Optimal Control")
     section = st.segmented_control(
         "View",
         ["Architecture", "Control system", "Compare"],
