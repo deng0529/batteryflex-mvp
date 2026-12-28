@@ -7,6 +7,7 @@ from batteryflex.dispatch import DT, EPS, METHODS, Scenario
 from batteryflex.event_engine import replay_intervals
 from batteryflex.matching import availability, dispatch_match, match_scenario
 from batteryflex.neso_manifest import load_selection
+from batteryflex.storage import mobile_views
 from batteryflex.storage.mobile_schedules import load_schedules
 from batteryflex.storage.settings import runtime_repository
 from batteryflex.ui.dispatch import _actual, _forecast
@@ -283,6 +284,15 @@ def _request() -> None:
             window = times.insert(0, times[0] - pd.Timedelta(minutes=30))
             forecast = None
             schedules = None
+            view = None if repo.writable else mobile_views.snapshot(repo, event, auto)
+            if view is not None:
+                readings, forecast, _ = view
+                if method != "RBC":
+                    schedules = load_schedules(repo, key, s, readings, forecast)
+                st.session_state.match_report = dispatch_match(
+                    s, readings, method, forecast, schedules
+                )
+                st.rerun()
             dataset = repo.setting("event_dataset")
             if method != "RBC":
                 resolved, _, timeline, _, prediction = _forecast(

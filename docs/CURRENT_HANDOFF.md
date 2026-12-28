@@ -8,8 +8,9 @@ The two bars show the requested share of sustained power and usable energy.
 Both must be sufficient. National MW and individual homes are expandable.
 Match & dispatch uses the selected homes and controller in Completed readings mode.
 RBC is the default. Demo MPC and MILP use prepared schedules for eligible home
-selections. Both Home and Compare read matching schedules from the new
-mobile_dispatch_schedules table in Turso. The simulation checks physical limits and delivery
+selections. Home reads matching commands from mobile_dispatch_schedules in Turso.
+Compare reads verified summaries directly from mobile_event_replays.
+The simulation checks physical limits and delivery
 in every interval. No dispatch is issued. Home selections remain in the session.
 Optimal Control opens Architecture, a proposed remote control centre with
 one gateway per home. Purple timings describe assumed sampling and dispatch
@@ -47,11 +48,21 @@ Open http://localhost:8512 in the browser.
 
 For a separate Community Cloud app use Python 3.12 and the existing
 BatteryFlex database and R2 credentials. Replay data is no longer read from
-Streamlit Secrets or local TOML. The mobile table is independent of the original
-schema registry to preserve compatibility with the main branch. It contains only
-event identifiers, controller versions, input fingerprints and simulated commands.
-The app loads historical measurements and forecasts through existing storage.
-Demo mode replays verified schedules without solving or writing to storage.
+Streamlit Secrets or local TOML. The mobile tables are independent of the original
+schema registry. The public app uses read-only queries. Owner mode retains
+the original input resolution and computation path for development.
+
+- mobile_event_replays holds five event windows with previous readings,
+  LightGBM forecasts and 15 controller summaries. Reads check the source,
+  active dataset and portfolio, forecast record, protocol and scenario fingerprint.
+  Without a matching row the app tries the existing validated replay path.
+- mobile_dispatch_schedules holds 76 eligible selections with MPC and MILP commands.
+  Home evaluates battery limits locally and computes the short RBC rule directly.
+- mobile_home_profiles holds five selectable profiles with 4,416 intervals each.
+  Missing meter values stay null. The full audited 100-home archive stays in R2.
+- Battery settings use the existing Turso portfolio. The small reviewed NESO
+  manifest, educational diagrams, equations and quick capacity calculations
+  stay in the app. No new credentials are required.
 
 To rebuild the demo after changing inputs or controller version, run
 `python scripts/prepare_mobile.py` with this checkout installed and its
@@ -63,7 +74,7 @@ $py = "..\batteryflex\.venv\Scripts\python.exe"
 & $py -m dotenv -f ..\batteryflex\.env run --no-override -- $py scripts/prepare_mobile.py
 ```
 
-This command only verifies in memory. To publish schedules from an authorised
+This command only verifies in memory. To publish all three mobile tables from an authorised
 private owner session, pass --publish with BATTERYFLEX_ACCESS_MODE=owner for that
 process only. Keep the hosted app in demo mode. Existing keys remain unchanged.
 The initial publication was verified against all 76 working local schedules and

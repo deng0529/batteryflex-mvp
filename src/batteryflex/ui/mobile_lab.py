@@ -9,6 +9,7 @@ import streamlit as st
 from batteryflex.dispatch import METHODS, Scenario
 from batteryflex.dispatch_event import event_start_batteries, standard_scenario
 from batteryflex.matching import dispatch_match
+from batteryflex.storage import mobile_views
 from batteryflex.storage.dispatch_runs import saved_portfolio
 from batteryflex.storage.mobile_schedules import load_schedules
 from batteryflex.storage.settings import runtime_repository
@@ -117,7 +118,7 @@ limited energy or competing demands. Adding more homes alone does not guarantee 
 
 
 def lab(select_event: Callable) -> None:
-    key, e, samples, _ = select_event(comparison=True)
+    key, e, samples, rows = select_event(comparison=True)
     repo, _ = runtime_repository()
     if repo is None:
         st.info("Connect the BatteryFlex database to compare results.")
@@ -125,6 +126,12 @@ def lab(select_event: Callable) -> None:
     storage = str(getattr(repo.db, "endpoint", getattr(repo.db, "path", repo.objects.cache)))
     _, p = saved_portfolio(repo)
     assets = event_start_batteries(p.batteries)
+    if not repo.writable:
+        full = standard_scenario(assets, tuple(range(len(rows))))
+        view = mobile_views.snapshot(repo, e, full)
+        if view is not None:
+            cost_comparison(view[2], full)
+            return
     resolved, _, timeline, steps, pred = _forecast(repo, storage, key, e, samples, "LightGBM")
     first = steps[0]
     previous_prediction = pred[first - 1] if first > 0 else None

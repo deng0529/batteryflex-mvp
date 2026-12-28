@@ -6,6 +6,7 @@ import streamlit as st
 from batteryflex.dispatch_event import event_start_batteries, resources, standard_scenario
 from batteryflex.lcl_source import DOI
 from batteryflex.neso_intervals import event_intervals
+from batteryflex.storage import mobile_views
 from batteryflex.storage.settings import runtime_repository
 from batteryflex.ui import lcl_lab
 from batteryflex.ui.control_design import architecture_view, battery_model, design
@@ -138,11 +139,20 @@ def explorer() -> None:
                 hide_index=True,
             )
         return
-    frame, _, selected, _, _ = lcl_lab.load_prepared(str(lcl_lab.DATA_DIRECTORY), 0)
-    household = st.selectbox("Household", selected.household_id.tolist(), index=None)
+    repo, _ = runtime_repository()
+    homes = mobile_views.profiles(repo) if repo and not repo.writable else []
+    if not homes:
+        frame, _, selected, _, _ = lcl_lab.load_prepared(str(lcl_lab.DATA_DIRECTORY), 0)
+        choices = selected.household_id.tolist()
+    else:
+        choices = homes
+    household = st.selectbox("Household", choices, index=None)
     if household is None:
         return
-    rows = frame[frame.household_id == household].sort_values("interval_start_gmt")
+    if homes:
+        rows = mobile_views.profile(repo, household)
+    else:
+        rows = frame[frame.household_id == household].sort_values("interval_start_gmt")
     days = rows.interval_start_gmt.dt.date
     day = st.selectbox("Observation day", days.unique().tolist())
     rows = rows[days == day]
