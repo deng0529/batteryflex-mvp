@@ -1,5 +1,9 @@
 # Mobile preview
 
+Below 850 px the four navigation buttons share one row above the Cloud badge.
+The bottom strip reserves 80 px plus the phone safe area. The content has
+matching scroll clearance to keep the final controls reachable.
+
 Home opens the aggregator view. Choose one historical NESO window.
 The national request is in MW and the simulated local target is in kW.
 Available power accounts for duration, initial charge, reserve, conversion

@@ -25,7 +25,15 @@ def test_conclusion_requires_delivery_and_handles_ties() -> None:
 def test_mobile_selection_and_methods() -> None:
     app = AppTest.from_file("../mobile.py", default_timeout=30).run()
     assert not app.error and not app.exception
-    app.button(key="navControl").click().run()
+    css = " ".join(str(el.proto) for el in app.get("html"))
+    assert "bottom:var(--cloud-clearance)" in css
+    assert "80px + env(safe-area-inset-bottom" in css
+    assert "grid-template-columns:repeat(4,minmax(0,1fr))" in css
+    for key in ("navData", "navBatteries", "navHome", "navControl"):
+        assert not app.button(key=key).disabled
+        app.button(key=key).click().run()
+        assert app.session_state["page"] == key[3:]
+        assert not app.exception and not app.error
     assert not app.title
     view = app.segmented_control(key="control_view")
     assert view.value == "Architecture"
